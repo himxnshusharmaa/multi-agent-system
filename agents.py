@@ -1,17 +1,21 @@
+
 from langchain.agents import create_agent
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from tools import web_search, scrape_url
 from dotenv import load_dotenv
+import os
 
 load_dotenv()
 
 # Model setup
 llm = ChatGroq(
-    model="openai/gpt-oss-120b",
+    model=os.getenv("GROQ_MODEL", "openai/gpt-oss-120b"),
     temperature=0,
-    max_tokens=2048
+    max_tokens=1200,
+    max_retries=5,
+    timeout=60
 )
 
 # 1st agent - Search Agent
@@ -32,21 +36,28 @@ def build_reader_agent():
 
 # Writer chain
 writer_prompt = ChatPromptTemplate.from_messages([
-    ("system", "You are an expert research writer. Write clear, structured and insightful reports."),
-    ("human", """Write a detailed research report on the topic below.
+    (
+        "system",
+        "You are an expert research writer. "
+        "Write clear, structured, factual research reports."
+    ),
+    (
+        "human",
+        """Write a research report on the topic below.
 
 Topic: {topic}
 
-Research Gathered:
+Research:
 {research}
 
-Structure the report as:
-- Introduction
-- Key Findings (minimum 3 well-explained points)
-- Conclusion
-- Sources (list all URLs found in the research)
+Use this structure:
+1. Introduction
+2. Key Findings (at least 3)
+3. Conclusion
+4. Sources (include available URLs)
 
-Be detailed, factual and professional."""),
+Avoid repetition. Be factual and concise."""
+    ),
 ])
 
 writer_chain = writer_prompt | llm | StrOutputParser()
@@ -54,26 +65,30 @@ writer_chain = writer_prompt | llm | StrOutputParser()
 
 # Critic chain
 critic_prompt = ChatPromptTemplate.from_messages([
-    ("system", "You are a sharp and constructive research critic. Be honest and specific."),
-    ("human", """Review the research report below and evaluate it strictly.
+    (
+        "system",
+        "You are a constructive research critic. "
+        "Evaluate reports objectively and specifically."
+    ),
+    (
+        "human",
+        """Evaluate this research report:
 
-Report:
 {report}
 
-Respond in this exact format:
+Use this exact format:
 
 Score: X/10
 
 Strengths:
 - ...
-- ...
 
 Areas to Improve:
 - ...
-- ...
 
 One line verdict:
-..."""),
+..."""
+    ),
 ])
 
 critic_chain = critic_prompt | llm | StrOutputParser()
