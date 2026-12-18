@@ -1,9 +1,9 @@
+
+streamlit
 langchain
-langchain-core
 langchain-groq
-langgraph
-langchain-tavily
-beautifulsoup4
-requests
-python-dotenv
+langchain-community
 tavily-python
+python-dotenv
+requests
+beautifulsoup4
