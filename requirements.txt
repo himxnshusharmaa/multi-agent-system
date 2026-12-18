@@ -6,3 +6,4 @@ langchain-tavily
 beautifulsoup4
 requests
 python-dotenv
+tavily-python
