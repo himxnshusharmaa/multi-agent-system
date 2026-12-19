@@ -1,555 +1,340 @@
-
 import streamlit as st
+import time
 
-from agents import (
-    build_search_agent,
-    build_reader_agent,
-    writer_chain,
-    critic_chain
-)
+from pipeline import run_research_pipeline
 
-# --------------------------------------------------
-# PAGE CONFIG
-# --------------------------------------------------
+
+# ==========================================
+# PAGE CONFIGURATION
+# ==========================================
 
 st.set_page_config(
-    page_title="ResearchMind | AI Research Agent",
-    page_icon="🔬",
-    layout="wide"
+    page_title="ResearchMind AI",
+    page_icon="🧠",
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
 
-# --------------------------------------------------
+
+# ==========================================
 # CUSTOM CSS
-# --------------------------------------------------
+# ==========================================
 
 st.markdown("""
 <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
 
-@import url('https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500;600&display=swap');
+    html, body, [class*="css"] {
+        font-family: 'Inter', sans-serif;
+    }
 
-.stApp {
-    background: #0a0a0f;
-    color: #e8e4dc;
-}
+    .stApp {
+        background: #0b0f19;
+        color: #e5e7eb;
+    }
 
-.block-container {
-    max-width: 1200px;
-    padding: 2rem 3rem 4rem;
-}
+    section[data-testid="stSidebar"] {
+        background: #111827;
+        border-right: 1px solid #263244;
+    }
 
-#MainMenu, footer, header {
-    visibility: hidden;
-}
+    .main-title {
+        font-size: 42px;
+        font-weight: 800;
+        color: #f9fafb;
+        margin-bottom: 5px;
+    }
 
-.hero {
-    text-align: center;
-    padding: 3rem 0 2rem;
-}
+    .subtitle {
+        color: #9ca3af;
+        font-size: 15px;
+        margin-bottom: 30px;
+    }
 
-.hero-eyebrow {
-    color: #ff8c32;
-    font-family: 'DM Mono', monospace;
-    letter-spacing: 4px;
-    font-size: 12px;
-    margin-bottom: 15px;
-}
+    .result-card {
+        background: #151e2e;
+        border: 1px solid #29364a;
+        border-radius: 12px;
+        padding: 22px;
+        margin-bottom: 18px;
+    }
 
-.hero h1 {
-    font-family: 'Syne', sans-serif;
-    font-size: 65px;
-    font-weight: 800;
-    color: #f0ebe0;
-}
+    .result-heading {
+        color: #60a5fa;
+        font-size: 19px;
+        font-weight: 700;
+        margin-bottom: 12px;
+    }
 
-.hero h1 span {
-    color: #ff8c32;
-}
+    .status-box {
+        background: #111827;
+        border: 1px solid #263244;
+        border-radius: 10px;
+        padding: 15px;
+        margin-bottom: 10px;
+    }
 
-.hero p {
-    color: #a09890;
-    font-size: 16px;
-}
+    .stTextInput input {
+        background: #151e2e;
+        color: white;
+        border: 1px solid #374151;
+        border-radius: 8px;
+    }
 
-.divider {
-    height: 1px;
-    background: linear-gradient(
-        90deg,
-        transparent,
-        rgba(255,140,50,0.4),
-        transparent
-    );
-    margin: 30px 0;
-}
+    .stButton button {
+        background: #2563eb;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        font-weight: 600;
+        padding: 10px 20px;
+    }
 
-.section-heading {
-    font-family: 'Syne', sans-serif;
-    font-size: 23px;
-    font-weight: 700;
-    margin-bottom: 20px;
-    color: #f0ebe0;
-}
+    .stButton button:hover {
+        background: #1d4ed8;
+        color: white;
+    }
 
-.step-card {
-    background: rgba(255,255,255,0.03);
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 13px;
-    padding: 20px;
-    margin-bottom: 13px;
-}
+    div[data-testid="stExpander"] {
+        background: #151e2e;
+        border: 1px solid #29364a;
+        border-radius: 10px;
+    }
 
-.step-card.active {
-    border-color: #ff8c32;
-    background: rgba(255,140,50,0.05);
-}
-
-.step-card.done {
-    border-color: rgba(80,200,120,0.4);
-}
-
-.step-title {
-    font-family: 'Syne', sans-serif;
-    font-weight: 700;
-    color: #f0ebe0;
-}
-
-.step-desc {
-    color: #8d857d;
-    font-size: 13px;
-    margin-top: 7px;
-}
-
-.step-status {
-    float: right;
-    font-family: 'DM Mono', monospace;
-    font-size: 11px;
-}
-
-.waiting { color: #666; }
-.running { color: #ff8c32; }
-.completed { color: #50c878; }
-
-.report-panel, .feedback-panel {
-    background: rgba(255,255,255,0.025);
-    border-radius: 14px;
-    padding: 25px;
-    margin-top: 20px;
-}
-
-.report-panel {
-    border: 1px solid rgba(255,140,50,0.3);
-}
-
-.feedback-panel {
-    border: 1px solid rgba(80,200,120,0.3);
-}
-
-.panel-label {
-    font-family: 'DM Mono', monospace;
-    font-size: 12px;
-    letter-spacing: 2px;
-    margin-bottom: 20px;
-    border-bottom: 1px solid rgba(255,255,255,0.1);
-    padding-bottom: 12px;
-}
-
-.orange { color: #ff8c32; }
-.green { color: #50c878; }
-
-.stTextInput input {
-    background: #15151d !important;
-    color: white !important;
-    border: 1px solid rgba(255,140,50,0.3) !important;
-    border-radius: 10px !important;
-}
-
-.stButton button {
-    background: linear-gradient(135deg,#ff8c32,#ff5a1a);
-    color: #0a0a0f;
-    font-family: 'Syne', sans-serif;
-    font-weight: 700;
-    border: none;
-    border-radius: 10px;
-    min-height: 45px;
-}
-
-.stButton button:hover {
-    background: #ff9d50;
-    color: #0a0a0f;
-}
-
-.stSpinner {
-    color: #ff8c32 !important;
-}
-
-.notice {
-    text-align: center;
-    color: #605850;
-    font-family: 'DM Mono', monospace;
-    font-size: 11px;
-    margin-top: 60px;
-}
-
+    .footer {
+        color: #6b7280;
+        text-align: center;
+        font-size: 12px;
+        margin-top: 50px;
+    }
 </style>
 """, unsafe_allow_html=True)
 
 
-# --------------------------------------------------
+# ==========================================
 # SESSION STATE
-# --------------------------------------------------
+# ==========================================
 
-if "results" not in st.session_state:
-    st.session_state.results = {}
+if "research_result" not in st.session_state:
+    st.session_state.research_result = None
 
-if "topic" not in st.session_state:
-    st.session_state.topic = ""
-
-
-# --------------------------------------------------
-# HERO SECTION
-# --------------------------------------------------
-
-st.html("""
-<div class="hero">
-
-    <div class="hero-eyebrow">
-        MULTI-AGENT AI SYSTEM
-    </div>
-
-    <h1>Research<span>Mind</span></h1>
-
-    <p>
-        Four specialized AI agents collaborate to search,
-        scrape, write and critique your research.
-    </p>
-
-</div>
-
-<div class="divider"></div>
-""")
+if "research_topic" not in st.session_state:
+    st.session_state.research_topic = ""
 
 
-# --------------------------------------------------
-# INPUT SECTION
-# --------------------------------------------------
+# ==========================================
+# SIDEBAR
+# ==========================================
 
-col1, col2 = st.columns([5, 4], gap="large")
+with st.sidebar:
+    st.markdown("## 🧠 ResearchMind")
+    st.caption("AI-powered research assistant")
 
-with col1:
+    st.divider()
 
-    st.html(
-        '<div class="section-heading">Start your research</div>'
+    st.markdown("### ⚙️ About")
+    st.write(
+        "ResearchMind uses AI agents to search the web, "
+        "read sources, generate reports, and evaluate research quality."
     )
 
-    topic = st.text_input(
-        "RESEARCH TOPIC",
-        placeholder="e.g. Artificial Intelligence, Minecraft, Quantum Computing",
-        key="topic_input"
-    )
+    st.divider()
 
-    run_button = st.button(
-        "⚡ Run Research Pipeline",
-        use_container_width=True
-    )
+    st.markdown("### 🔬 Research Pipeline")
 
-    st.caption("Powered by Groq + Tavily + LangChain")
+    st.markdown("""
+    - 🔎 Web Search Agent
+    - 📖 Reader Agent
+    - ✍️ Writer Agent
+    - 🧪 Critic Agent
+    """)
 
+    st.divider()
 
-# --------------------------------------------------
-# PIPELINE DISPLAY
-# --------------------------------------------------
-
-steps = [
-    ("search", "01", "Search Agent", "Gathers information using Tavily"),
-    ("reader", "02", "Reader Agent", "Scrapes relevant websites"),
-    ("writer", "03", "Writer Chain", "Creates a detailed research report"),
-    ("critic", "04", "Critic Chain", "Reviews and evaluates the report")
-]
-
-with col2:
-
-    st.html(
-        '<div class="section-heading">Pipeline</div>'
-    )
-
-    pipeline_placeholder = st.empty()
+    if st.button("🗑️ Clear Results", use_container_width=True):
+        st.session_state.research_result = None
+        st.session_state.research_topic = ""
+        st.rerun()
 
 
-def render_pipeline(current_step=None, completed=None):
+# ==========================================
+# HEADER
+# ==========================================
 
-    completed = completed or []
+st.markdown(
+    '<div class="main-title">ResearchMind AI</div>',
+    unsafe_allow_html=True
+)
 
-    with pipeline_placeholder.container():
-
-        for key, number, title, desc in steps:
-
-            if key in completed:
-                status = "✓ DONE"
-                css = "completed"
-                card = "done"
-
-            elif key == current_step:
-                status = "● RUNNING"
-                css = "running"
-                card = "active"
-
-            else:
-                status = "WAITING"
-                css = "waiting"
-                card = ""
-
-            st.html(f"""
-            <div class="step-card {card}">
-
-                <span class="step-status {css}">
-                    {status}
-                </span>
-
-                <div class="step-title">
-                    {number} &nbsp; {title}
-                </div>
-
-                <div class="step-desc">
-                    {desc}
-                </div>
-
-            </div>
-            """)
+st.markdown(
+    '<div class="subtitle">'
+    'Your intelligent multi-agent research assistant. '
+    'Search, analyze, write, and evaluate.'
+    '</div>',
+    unsafe_allow_html=True
+)
 
 
-render_pipeline()
+# ==========================================
+# RESEARCH INPUT
+# ==========================================
+
+st.markdown("### 🔍 Start Your Research")
+
+topic = st.text_input(
+    "Enter your research topic",
+    placeholder="Example: Impact of Generative AI on Education",
+    value=st.session_state.research_topic
+)
+
+start_research = st.button(
+    "🚀 Start Research",
+    use_container_width=True
+)
 
 
-# --------------------------------------------------
-# RUN RESEARCH PIPELINE
-# --------------------------------------------------
+# ==========================================
+# RUN RESEARCH
+# ==========================================
 
-if run_button:
+if start_research:
 
     if not topic.strip():
-
         st.warning("Please enter a research topic.")
 
     else:
+        st.session_state.research_topic = topic.strip()
+        st.session_state.research_result = None
 
-        st.session_state.results = {}
-
-        results = {}
-
-        st.html('<div class="divider"></div>')
-
-        st.html(
-            '<div class="section-heading">Research Progress</div>'
-        )
-
-        progress = st.progress(0)
-
-        status_box = st.empty()
+        progress_bar = st.progress(0)
+        status = st.empty()
 
         try:
+            status.info("🔎 Starting research pipeline...")
 
-            # STEP 1: SEARCH AGENT
+            progress_bar.progress(10)
 
-            render_pipeline(current_step="search")
+            status.info("🤖 Running search, reader, writer, and critic agents...")
 
-            status_box.info("🔍 Search Agent is searching the web...")
+            result = run_research_pipeline(topic.strip())
 
-            search_agent = build_search_agent()
+            progress_bar.progress(100)
 
-            search_result = search_agent.invoke({
-                "messages": [
-                    ("user",
-                     f"Find recent, reliable and detailed information about: {topic}")
-                ]
-            })
+            if not isinstance(result, dict):
+                raise ValueError(
+                    "The research pipeline did not return a valid result."
+                )
 
-            results["search"] = search_result["messages"][-1].content
+            if result.get("error"):
+                st.session_state.research_result = result
+                status.error(f"Research failed: {result['error']}")
 
-            progress.progress(25)
-
-            render_pipeline(completed=["search"])
-
-
-            # STEP 2: READER AGENT
-
-            render_pipeline(
-                current_step="reader",
-                completed=["search"]
-            )
-
-            status_box.info("📄 Reader Agent is scraping websites...")
-
-            reader_agent = build_reader_agent()
-
-            reader_result = reader_agent.invoke({
-                "messages": [
-                    ("user",
-                     f"""
-                     Based on these search results about '{topic}',
-                     select the most relevant URLs and scrape
-                     them for detailed information.
-
-                     Search Results:
-                     {results['search'][:8000]}
-                     """)
-                ]
-            })
-
-            results["reader"] = reader_result["messages"][-1].content
-
-            progress.progress(50)
-
-            render_pipeline(completed=["search", "reader"])
-
-
-            # STEP 3: WRITER CHAIN
-
-            render_pipeline(
-                current_step="writer",
-                completed=["search", "reader"]
-            )
-
-            status_box.info("✍️ Writer is preparing your research report...")
-
-            research = f"""
-            SEARCH RESULTS:
-
-            {results['search']}
-
-            SCRAPED CONTENT:
-
-            {results['reader']}
-            """
-
-            results["writer"] = writer_chain.invoke({
-                "topic": topic,
-                "research": research
-            })
-
-            progress.progress(75)
-
-            render_pipeline(
-                completed=["search", "reader", "writer"]
-            )
-
-
-            # STEP 4: CRITIC CHAIN
-
-            render_pipeline(
-                current_step="critic",
-                completed=["search", "reader", "writer"]
-            )
-
-            status_box.info("🧐 Critic is reviewing your report...")
-
-            results["critic"] = critic_chain.invoke({
-                "report": results["writer"]
-            })
-
-            progress.progress(100)
-
-            render_pipeline(
-                completed=["search", "reader", "writer", "critic"]
-            )
-
-            status_box.success("Research completed successfully!")
-
-            st.session_state.results = results
-            st.session_state.topic = topic
+            else:
+                st.session_state.research_result = result
+                status.success("✅ Research completed successfully!")
 
         except Exception as e:
+            status.error(f"Research failed: {str(e)}")
 
-            status_box.error(f"Research failed: {str(e)}")
-
-            st.error(
-                "Something went wrong. Check your API keys, "
-                "model availability and terminal traceback."
-            )
+        finally:
+            time.sleep(0.5)
+            progress_bar.empty()
 
 
-# --------------------------------------------------
-# RESULTS SECTION
-# --------------------------------------------------
+# ==========================================
+# DISPLAY RESULTS
+# ==========================================
 
-r = st.session_state.results
+result = st.session_state.research_result
 
-if r:
+if result:
 
-    st.html('<div class="divider"></div>')
+    st.divider()
 
-    st.html(
-        '<div class="section-heading">Research Results</div>'
-    )
+    st.markdown("## 📊 Research Results")
 
-    st.caption(f"Topic: {st.session_state.topic}")
+    st.markdown(f"**Topic:** {st.session_state.research_topic}")
 
+    if result.get("error"):
+        st.error(result["error"])
 
-    # SEARCH RESULTS
+    else:
 
-    if "search" in r:
+        # ----------------------------------
+        # RESEARCH REPORT
+        # ----------------------------------
 
-        with st.expander("🔍 Search Agent Results"):
+        report = result.get("report", "")
 
-            st.markdown(r["search"])
+        if report:
+            with st.container(border=True):
+                st.markdown("### ✍️ Research Report")
+                st.markdown(report)
 
+                st.download_button(
+                    label="⬇️ Download Research Report",
+                    data=report,
+                    file_name="research_report.md",
+                    mime="text/markdown"
+                )
+        else:
+            st.warning("No research report was generated.")
 
-    # SCRAPED CONTENT
+        # ----------------------------------
+        # CRITIC FEEDBACK
+        # ----------------------------------
 
-    if "reader" in r:
+        feedback = result.get("feedback", "")
 
-        with st.expander("📄 Reader Agent - Scraped Content"):
+        if feedback:
+            with st.container(border=True):
+                st.markdown("### 🧪 Critic Evaluation")
+                st.markdown(feedback)
 
-            st.markdown(r["reader"])
+        # ----------------------------------
+        # SEARCH RESULTS
+        # ----------------------------------
 
+        search_results = result.get("search_results", "")
 
-    # FINAL REPORT
+        if search_results:
+            with st.expander("🔎 View Search Results"):
+                st.markdown(search_results)
 
-    if "writer" in r:
+        # ----------------------------------
+        # SCRAPED CONTENT
+        # ----------------------------------
 
-        st.html("""
-        <div class="report-panel">
+        scraped_content = result.get("scraped_content", "")
 
-            <div class="panel-label orange">
-                📝 FINAL RESEARCH REPORT
-            </div>
-
-        </div>
-        """)
-
-        st.markdown(r["writer"])
-
-        st.download_button(
-            label="⬇ Download Research Report",
-            data=r["writer"],
-            file_name="research_report.md",
-            mime="text/markdown"
-        )
-
-
-    # CRITIC FEEDBACK
-
-    if "critic" in r:
-
-        st.html("""
-        <div class="feedback-panel">
-
-            <div class="panel-label green">
-                🧐 CRITIC FEEDBACK
-            </div>
-
-        </div>
-        """)
-
-        st.markdown(r["critic"])
+        if scraped_content:
+            with st.expander("📖 View Scraped Content"):
+                st.markdown(scraped_content)
 
 
-# --------------------------------------------------
+# ==========================================
+# EMPTY STATE
+# ==========================================
+
+if not result:
+    st.markdown("""
+    <div class="result-card">
+        <div class="result-heading">👋 Welcome to ResearchMind</div>
+        <p style="color:#9ca3af;">
+            Enter a topic above to start your AI-powered research.
+            Your agents will work together to produce a structured
+            research report and evaluate its quality.
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
+
+
+# ==========================================
 # FOOTER
-# --------------------------------------------------
+# ==========================================
 
-st.html("""
-<div class="notice">
-
-    RESEARCHMIND · POWERED BY GROQ · LANGCHAIN · TAVILY
-
+st.markdown("""
+<div class="footer">
+    ResearchMind AI • Powered by LangChain, Groq & Tavily
 </div>
-""")
+""", unsafe_allow_html=True)
